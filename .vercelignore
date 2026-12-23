@@ -3,3 +3,4 @@ dist
 server
 desktop
 .wrangler
+.claude

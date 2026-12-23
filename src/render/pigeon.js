@@ -90,6 +90,8 @@ const backs = [
 const cosG = new Map();
 const cos = (n, list, i) => { if (!list[i]) return null; const k = n + i; if (!cosG.has(k)) cosG.set(k, list[i]().build()); return cosG.get(k); };
 
+export const hatGeo = (i) => cos('h', hats, i), glassGeo = (i) => cos('g', glasses, i), neckGeo = (i) => cos('n', necks, i);
+
 const splatTex = tex(128, 128, (g) => { g.clearRect(0, 0, 128, 128); g.fillStyle = '#fbfbf2'; g.beginPath(); for (let i = 0; i <= 28; i++) { const a = i / 28 * 6.283, r = 34 + (i % 2 ? 18 : 0) + Math.sin(i * 7.7) * 9; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fill(); g.fillStyle = '#5b5a45'; g.beginPath(); g.ellipse(60, 66, 13, 9, 0.6, 0, 7); g.fill(); g.beginPath(); g.arc(80, 52, 5, 0, 7); g.fill(); }, false);
 export const splatTexture = splatTex;
 
@@ -112,6 +114,7 @@ export class Pigeon {
     this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffd76a' })); this.flash.position.set(0, 0.035, -0.27); this.flash.scale.set(0.7, 0.7, 1.7); this.flash.visible = false; this.gun.add(this.flash);
     this.dirt = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), new THREE.MeshLambertMaterial({ map: splatTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); this.dirt.rotation.x = -Math.PI / 2; this.dirt.position.set(0, 0.352, 0.03); this.dirt.visible = false; this.rig.add(this.dirt);
     this.ph = Math.random() * 6; this.amp = 0; this.fly = 0; this.bank = 0; this.gunK = 0; this.kick = 0; this.sq = 0; this.wd = 0; this.lastYaw = null; this.dirtT = -99; this.look = 0;
+    this.group.traverse((o) => o.layers.enable(1)); // ısı görüşünde parlasın
     this.setCos(c || {});
   }
 

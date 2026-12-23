@@ -2,7 +2,8 @@
 import { BOUND, CEIL } from '../shared/city.js';
 import { clamp, F_FLY, F_FAST, F_WALK, F_BRAKE, F_GROUND } from '../shared/util.js';
 
-const HR = 0.24, HH = 0.5, STEP = 0.62, near = [];
+const HR = 0.24, HH = 0.5, STEP = 0.62;
+export const near = []; // çevredeki kutular (kedi de kullanır)
 
 export class Flight {
   constructor(city) { this.city = city; this.pos = [0, 30, 0]; this.vel = [0, 0, 0]; this.fly = true; this.ground = false; this.flags = 0; this.landed = 0; this.jump = 0; }

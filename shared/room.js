@@ -19,13 +19,14 @@ export class RoomHost {
     this.name = cfg.name; this.max = clamp(cfg.max | 0 || 8, 1, MAX_PLAYERS); this.pass = cfg.pass || ''; this.hostKey = cfg.hostKey || '';
     this.rate = RATES[cfg.rate] || RATES.net;
     this.hooks = hooks;
-    this.core = new GameCore({ bots: clamp(cfg.bots ?? 6, 0, 16) });
+    this.core = new GameCore({ bots: clamp(cfg.bots ?? 6, 0, 16), cats: clamp(cfg.cats ?? 0, 0, 6) });
     this.clients = new Set();
     this.host = null; this.hostSeen = false; this.hostGone = 0; this.hostName = cleanName(cfg.host || '');
     this.saved = new Map();
     this.closed = false; this.last = 0; this.snapAcc = 0; this.born = 0;
     this.buf = new ArrayBuffer(SNAP_HEAD + SNAP_ITEM * MAX_PLAYERS);
     this.dv = new DataView(this.buf);
+    this.buf2 = new ArrayBuffer(this.buf.byteLength); this.dv2 = new DataView(this.buf2); // görünmez kediler çıkarılmış kopya
     this.sent = new Map(); this.full = 0;
   }
 
@@ -64,7 +65,7 @@ export class RoomHost {
     // aynı oyuncu koptuğu gibi geri geldiyse eski bağlantıyı düşür
     if (tok) for (const o of this.clients) if (o !== c && o.p && o.tok === tok) { this.leave(o, false); o.conn.close(4005, 'Başka yerden bağlandın.'); }
     c.tok = tok;
-    c.p = this.core.addPlayer({ name: cleanName(m.name), cos: cleanCos(m.cos) }, this.saved.get(tok));
+    c.p = this.core.addPlayer({ name: cleanName(m.name), cos: cleanCos(m.cos), cat: m.cat === true }, this.saved.get(tok));
     this.saved.delete(tok);
     if (isHost) { this.host = c; this.hostSeen = true; this.hostGone = 0; this.hostName = c.p.name; }
     this.flush(c);
@@ -127,11 +128,12 @@ export class RoomHost {
     const all = this.full % this.rate.snap === 1;
     // değişmeyeni gönderme (saniyede bir tam liste)
     for (const p of core.players.values()) if (all || this.sent.get(p.i) !== p.ts * 8 + p.st) { list.push(p); this.sent.set(p.i, p.ts * 8 + p.st); }
-    const len = packSnap(this.dv, now, list), wall = Date.now();
+    const len = packSnap(this.dv, now, list), wall = Date.now(), hid = list.some((p) => p.hid), len2 = hid ? packSnap(this.dv2, now, list.filter((p) => !p.hid)) : 0;
     for (const c of this.clients) {
       if (!c.p || (c.conn.buffered && c.conn.buffered() > 32768)) continue; // tıkanan hatta kuyruk şişmesin
-      patchEcho(this.dv, c.echo, wall - c.echoAt);
-      c.conn.send(this.buf.slice(0, len));
+      const cut = hid && !c.p.cat; // görünmez kedinin yeri güvercinlere hiç gönderilmez
+      patchEcho(cut ? this.dv2 : this.dv, c.echo, wall - c.echoAt);
+      c.conn.send(cut ? this.buf2.slice(0, len2) : this.buf.slice(0, len));
     }
   }
 

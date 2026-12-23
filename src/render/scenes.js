@@ -1,7 +1,28 @@
 // Ölüm sahneleri: 2D kâğıda dönüşüp rüzgârla uçan güvercin ve evdeki kuş kafesi
 import * as THREE from 'three';
 import { Geo, vmat, vmat2, tex, noise } from './geo.js';
-import { COLORS } from '../cosmetics.js';
+import { COLORS, COATS } from '../cosmetics.js';
+
+// yamyassı kedi: yukarıdan görünüş, dört pati açık
+function catPaper(c) {
+  return tex(512, 384, (g) => {
+    g.clearRect(0, 0, 512, 384); g.lineJoin = g.lineCap = 'round';
+    const pt = c.pt || c.b, paw = c.paw || c.b2;
+    for (const stroke of [true, false]) {
+      const done = (col) => { if (stroke) { g.lineWidth = 26; g.strokeStyle = '#fffdf5'; g.stroke(); } else { g.fillStyle = col; g.fill(); g.lineWidth = 5; g.strokeStyle = '#23262c'; g.stroke(); } };
+      const el = (x, y, a, b, col, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); done(col); }, p = (pts, col) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); done(col); };
+      const line = (w, col, pts) => { g.beginPath(); g.moveTo(pts[0], pts[1]); g.bezierCurveTo(...pts.slice(2)); g.lineWidth = stroke ? w + 24 : w + 9; g.strokeStyle = stroke ? '#fffdf5' : '#23262c'; g.stroke(); if (!stroke) { g.lineWidth = w; g.strokeStyle = col; g.stroke(); } };
+      line(22, c.tail || pt, [256, 318, 262, 372, 340, 376, 372, 330]);
+      for (const s of [-1, 1]) { el(256 + s * 98, 146, 62, 21, pt, s * -0.42); el(256 + s * 148, 122, 25, 21, paw); el(256 + s * 92, 288, 60, 24, pt, s * 0.42); el(256 + s * 140, 312, 27, 22, paw); }
+      el(256, 222, 66, 108, c.b);
+      if (!stroke) { g.save(); g.beginPath(); g.ellipse(256, 222, 62, 104, 0, 0, 7); g.clip(); if (c.pat === 'tabby') { g.strokeStyle = c.s; g.lineWidth = 11; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(188, 148 + i * 32); g.quadraticCurveTo(256, 128 + i * 32, 324, 148 + i * 32); g.stroke(); } } else if (c.pat === 'calico') { g.fillStyle = c.s; g.beginPath(); g.ellipse(226, 184, 40, 34, 0.4, 0, 7); g.fill(); g.fillStyle = c.b2; g.beginPath(); g.ellipse(288, 262, 40, 46, 0.2, 0, 7); g.fill(); } else if (c.pat === 'tux') { g.fillStyle = c.b2; g.beginPath(); g.ellipse(256, 156, 30, 48, 0, 0, 7); g.fill(); } g.restore(); }
+      for (const s of [-1, 1]) p([[256 + s * 60, 78], [256 + s * 62, 8], [256 + s * 18, 42]], pt);
+      el(256, 88, 66, 55, c.mask || c.b); el(256, 110, 30, 20, c.mz || c.b2);
+      if (!stroke) { g.lineWidth = 8; g.strokeStyle = c.pat === 'plain' && c.b === '#26262b' || c.pat === 'tux' ? '#ffe36b' : '#15161a'; for (const x of [230, 282]) { g.beginPath(); g.moveTo(x - 11, 68); g.lineTo(x + 11, 88); g.moveTo(x + 11, 68); g.lineTo(x - 11, 88); g.stroke(); } g.fillStyle = '#e58a94'; g.beginPath(); g.moveTo(247, 100); g.lineTo(265, 100); g.lineTo(256, 111); g.fill(); g.fillStyle = '#e8566c'; g.beginPath(); g.ellipse(262, 128, 9, 14, -0.2, 0, 7); g.fill(); g.strokeStyle = '#fffdf5'; g.lineWidth = 4; for (const s of [-1, 1]) for (const q of [-9, 0, 9]) { g.beginPath(); g.moveTo(256 + s * 30, 108 + q * 0.5); g.lineTo(256 + s * 92, 104 + q * 1.8); g.stroke(); } }
+    }
+    g.globalCompositeOperation = 'source-atop'; g.strokeStyle = 'rgba(36,86,184,.85)'; g.lineWidth = 9; g.beginPath(); g.ellipse(262, 214, 58, 112, 0.25, 0, 7); g.stroke(); g.lineWidth = 6; for (let i = -4; i < 5; i++) { g.beginPath(); g.moveTo(218, 214 + i * 22); g.lineTo(308, 208 + i * 22); g.stroke(); } g.globalCompositeOperation = 'source-over';
+  }, false);
+}
 
 function paperTex(c, cause) {
   return tex(512, 384, (g) => {
@@ -24,10 +45,10 @@ function paperTex(c, cause) {
 }
 
 export class Paper {
-  constructor(scene, p, yaw, color, cause, t) {
+  constructor(scene, p, yaw, color, cause, t, cat) {
     this.scene = scene; this.t0 = t; this.p = [p[0], Math.max(p[1], 0.05), p[2]]; this.yaw = yaw; this.ground = p[1] < 1;
     const g = new THREE.PlaneGeometry(1.5, 1.12, 12, 9); this.base = g.attributes.position.array.slice();
-    this.map = paperTex(COLORS[color] || COLORS[0], cause);
+    this.map = cat ? catPaper(COATS[color] || COATS[0]) : paperTex(COLORS[color] || COLORS[0], cause);
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.map, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: this.map, emissiveIntensity: 0.18 }));
     this.mesh.rotation.order = 'YXZ'; this.mesh.renderOrder = 5; scene.add(this.mesh);
     this.pos = this.mesh.position; this.dir = Math.random() * 6.28;

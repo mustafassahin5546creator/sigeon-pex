@@ -1,7 +1,8 @@
 // Menüler ve oyun içi göstergeler. Kullanıcıdan gelen metinler her zaman textContent ile yazılır.
-import { SLOTS, levelOf, levelXp } from './cosmetics.js';
+import { SLOTS, CATSLOTS, levelOf, levelXp } from './cosmetics.js';
 import { api, API } from './net.js';
-import { XP } from '../shared/util.js';
+import { sendScore, topScores } from './board.js';
+import { XP, HIDE_ON, HIDE_OFF, ARCH_T } from '../shared/util.js';
 
 const app = window.sigeonApp || null;
 const REL = 'https://github.com/mustafassahin5546creator/sigeon-pex/releases/latest/download/';
@@ -15,8 +16,15 @@ export function h(tag, p = {}, ...ch) {
 const $ = (id) => document.getElementById(id);
 const CAUSE = {
   car: ['Araba ezdi.', 'Kâğıt gibi oldun, rüzgâr aldı götürdü.'], slip: ['Terliği yedin.', 'Çocuk hedefi şaşırmadı. Rüzgârla uçup gittin.'],
-  gun: ['Vuruldun.', ''], cage: ['Kafestesin.', 'İnsana ateş ettin. Gözünü bir evin salonunda, kuş kafesinde açtın.'],
+  gun: ['Vuruldun.', ''], cage: ['Kafestesin.', 'İnsana ateş ettin. Gözünü bir evin salonunda, kuş kafesinde açtın.'], claw: ['Kedi seni kaptı.', 'Alçakta oyalanma, kediler görünmez de olabiliyor.'],
 };
+const CAUSEC = {
+  slip: ['Terliği yedin.', 'Anne hedefi şaşırmadı. Kâğıt gibi yamyassı oldun, rüzgâr aldı götürdü.'], gun: ['Vuruldun.', 'Ruhun göğe yükseldi.'], claw: ['Tırmığı yedin.', 'Ruhun göğe yükseldi.'],
+  vet: ['Araba çarptı.', 'Seni arabaya taşıyıp veterinere yetiştirdiler. Gözünü kedi kafesinde açtın.'], home: ['Ev kedisi oldun.', 'İnsana ateş ettin. Gözünü mutfakta, masanın üstünde açtın.'],
+};
+const KEYS = [['Boşluk', 'yüksel, kalk'], ['Ctrl veya C', 'alçal'], ['Fare', 'baktığın yöne uç'], ['W / S', 'hızlan / havada dur'], ['Shift + W', 'son hız'], ['A / D', 'yana kay'], ['Sol tık veya Q', 'sıç'], ['1', 'silahı çek, bırak'], ['Sağ tık / sol tık', 'nişan al / ateş et'], ['R', 'doldur'], ['E', 'çocuktan kurtul'], ['G', 'guruldan'], ['Tab', 'puan tablosu']];
+const KEYSC = [['W A S D', 'yürü'], ['Shift', 'koş'], ['Boşluk', 'zıpla, duvara dayalıyken tırman'], ['C basılı', 'eğil, güvercinlere görünmez ol'], ['Sol tık veya Q', 'tırmala'], ['1 / 2', 'tabanca / sniper'], ['Sağ tık / sol tık', 'nişan, dürbün / ateş et'], ['Tekerlek', 'dürbünde yakınlaş'], ['R', 'doldur'], ['Havada Boşluk', 'jetpack (200 XP, KOZMETİK)'], ['G', 'miyavla'], ['Tab', 'puan tablosu']];
+const MAG = [0, 8, 5], secs = (v) => Math.ceil(v) + ' sn';
 
 export class UI {
   constructor(store, sound) { this.store = store; this.sound = sound; this.spin = 0; this.dress = false; this.dirty = true; this.toasts = $('toasts'); this.build(); addEventListener('click', (e) => { if (e.target.closest('button,.sign')) { sound.start(); sound.play('ui'); } }); }
@@ -24,26 +32,40 @@ export class UI {
 
   // ---------- menü ----------
   build() {
-    const s = this.store, name = h('input', { id: 'name', maxLength: 16, value: s.name, placeholder: 'Güvercin adın', autocomplete: 'off', spellcheck: false, 'aria-label': 'Güvercin adın', oninput: (e) => { s.name = e.target.value.trim() || 'Güvercin'; s.save(); } });
+    const s = this.store, name = this.nameI = h('input', { id: 'name', maxLength: 16, value: s.name, autocomplete: 'off', spellcheck: false, 'aria-label': 'Oyuncu adın', oninput: (e) => { s.name = e.target.value.trim() || 'Güvercin'; s.save(); } });
     const sign = (t, sub, fn, cls = '') => h('button', { class: 'sign ' + cls, onclick: fn }, h('b', {}, t), h('span', {}, sub));
     this.main = h('section', { class: 'main' },
       h('div', { class: 'plate' }, h('div', { class: 'mah' }, 'ÇATILAR MAHALLESİ'), h('h1', {}, 'SIGEON PEX'), h('i', { class: 'no' }, '53')),
       h('label', { class: 'door' }, h('span', {}, 'İsim'), name),
       h('nav', { class: 'signs' },
-        app ? null : sign('WORLDWIDE', 'İnternetten herkesle uç', () => this.show('world')),
-        sign('LAN', app ? 'Aynı ağdaki arkadaşlarla uç' : 'Okul ağında uç, oyunu indir', () => { this.show('lan'); if (!app) this.download(); }),
-        sign('KOZMETİK', 'Tüy, şapka, gözlük, pelerin', () => this.show('dress')),
-        sign('AYARLAR', 'Fare, ses, görüntü', () => this.show('set'))),
+        app ? null : sign('WORLDWIDE', 'İnternetten herkesle oyna', () => this.show('world')),
+        sign('LAN', app ? 'Aynı ağdaki arkadaşlarla oyna' : 'Okul ağında oyna, oyunu indir', () => { this.show('lan'); if (!app) this.download(); }),
+        this.dressS = sign('KOZMETİK', '', () => this.show('dress')),
+        this.kindS = sign('', '', () => { s.cat = !s.cat; const m = s.name.match(/^(Güvercin|Kedi)(\d{3})$/); if (m) this.nameI.value = s.name = (s.cat ? 'Kedi' : 'Güvercin') + m[2]; s.save(); this.kind(); this.g?.setKind(); this.sound.play(s.cat ? 'meow' : 'coo'); }, 'kind'),
+        h('div', { class: 'pair' }, this.leadS = sign('LİDERLİK', 'En çok XP kimde?', () => this.show('board')), sign('AYARLAR', 'Fare, ses, görüntü', () => this.show('set')))),
       h('button', { class: 'link', onclick: () => this.onPlay({ solo: true, title: 'Antrenman' }) }, 'Tek başına antrenman yap'));
-    this.screen = h('div', { id: 'screen' }); $('menu').append(this.main, this.screen); this.show(null);
+    this.screen = h('div', { id: 'screen' }); $('menu').append(this.main, this.screen); this.kind(); this.show(null);
     // tarayıcıdan bir LAN kurucusuna gelindiyse
-    if (!app && location.protocol === 'http:') fetch('/lan-info').then((r) => r.json()).then((j) => { if (j?.g === 'sigeon') { this.lanHost = j; const b = sign(j.name.toLocaleUpperCase('tr'), j.locked ? 'Bu ağdaki sunucuya katıl (şifreli)' : 'Bu ağdaki sunucuya katıl', () => this.join({ ...j, url: `ws://${location.host}/ws`, lan: true }), 'hot'); this.main.querySelector('.signs').replaceChildren(b, ...[...this.main.querySelectorAll('.signs .sign')].slice(2)); } }).catch(() => {});
+    if (!app && location.protocol === 'http:') fetch('/lan-info').then((r) => r.json()).then((j) => { if (j?.g === 'sigeon') { this.lanHost = j; const b = sign(j.name.toLocaleUpperCase('tr'), j.locked ? 'Bu ağdaki sunucuya katıl (şifreli)' : 'Bu ağdaki sunucuya katıl', () => this.join({ ...j, url: `ws://${location.host}/ws`, lan: true }), 'hot'); this.main.querySelector('.signs').replaceChildren(b, ...[...this.main.querySelector('.signs').children].slice(2)); } }).catch(() => {});
+  }
+  // güvercin mi kedi mi: menü ve göstergeler ona göre yazılır
+  kind() {
+    const c = !!this.store.cat, t = (e, a, b) => { e.children[0].textContent = a; e.children[1].textContent = b; }; document.body.classList.toggle('cat', c);
+    t(this.kindS, c ? 'GÜVERCİN OL' : 'KEDİ OL', c ? 'Kanatlarını geri tak' : 'Tırmık, sniper, ısı görüşü'); t(this.dressS, 'KOZMETİK', c ? 'Tüy, şapka, gözlük, jetpack' : 'Tüy, şapka, gözlük, pelerin'); this.nameI.placeholder = c ? 'Kedi adın' : 'Güvercin adın'; $('runl').textContent = c ? 'XP bu turda' : 'XP bu uçuşta'; $('slot2').hidden = !c; $('tap').textContent = c ? 'Oynamak için ekrana tıkla' : 'Uçmak için ekrana tıkla';
+  }
+  async leader() { try { const r = await topScores(); if (r.length) this.leadS.children[1].textContent = `1. ${r[0].n}, ${r[0].x} XP`; } catch { this.leadS.children[1].textContent = 'En çok XP kimde?'; } }
+  async board(b) {
+    const s = this.store, list = h('ol', { class: 'lead' }), st = h('p', { class: 'empty' }, 'Tablo yükleniyor…'), mine = h('b', {}, `Sende ${s.xp} XP var.`); b.append(h('p', { class: 'note' }, 'Toplam XP sıralaması, antrenman dahil. ', mine), st, list);
+    try {
+      await sendScore(s, true); const r = await topScores(true); if (this.at !== 'board') return; st.hidden = r.length > 0; st.textContent = 'Tablo henüz boş. İlk sırayı sen kap.'; const at = r.findIndex((q) => q.i === s.sid) + 1 || s.rank; if (s.xp && at) mine.textContent = `Sende ${s.xp} XP var, ${at}. sıradasın.`;
+      list.replaceChildren(...r.map((q, i) => h('li', { class: q.i === s.sid ? 'me' : i < 3 ? 'pod' : '' }, h('i', {}, String(i + 1)), h('b', {}, q.n), h('span', {}, 'Seviye ' + levelOf(q.x)), h('em', {}, q.x + ' XP')))); if (s.rank > r.length) list.append(h('li', { class: 'me' }, h('i', {}, String(s.rank)), h('b', {}, s.name), h('span', {}, 'Seviye ' + levelOf(s.xp)), h('em', {}, s.xp + ' XP')));
+    } catch { if (this.at === 'board') st.textContent = 'Tabloya ulaşılamadı. İnternet yoksa XP’n bu bilgisayarda birikir, bağlanınca tabloya yazılır.'; }
   }
   download() { const a = h('a', { href: SETUP, download: '' }); document.body.append(a); a.click(); a.remove(); }
 
   show(k) {
-    clearInterval(this.poll); this.at = k; this.dress = k === 'dress'; this.spin = 0; this.main.hidden = !!k; this.screen.replaceChildren(); if (!k) return;
-    const back = h('button', { class: 'back', onclick: () => this.show(null) }, 'Geri'); const T = { world: 'WORLDWIDE', lan: 'LAN', dress: 'KOZMETİK', set: 'AYARLAR', newW: 'SUNUCU KUR', newL: 'LAN SUNUCUSU KUR' };
+    clearInterval(this.poll); this.at = k; this.dress = k === 'dress'; this.spin = 0; this.main.hidden = !!k; this.screen.replaceChildren(); if (!k) { this.leader(); return; }
+    const back = h('button', { class: 'back', onclick: () => this.show(null) }, 'Geri'); const T = { world: 'WORLDWIDE', lan: 'LAN', dress: 'KOZMETİK', board: 'LİDERLİK', set: 'AYARLAR', newW: 'SUNUCU KUR', newL: 'LAN SUNUCUSU KUR' };
     if (k === 'newW') back.onclick = null, back.addEventListener('click', () => this.show('world')); if (k === 'newL') back.addEventListener('click', () => this.show('lan'));
     const body = h('div', { class: 'body' }); this.screen.append(h('section', { class: 'panel p-' + k }, h('header', {}, back, h('h2', {}, T[k])), body)); (k === 'dress' ? this.wardrobe : this[k]).call(this, body);
   }
@@ -84,11 +106,11 @@ export class UI {
     const load = async () => { const r = await app.discover(); if (this.at !== 'lan') return; list.replaceChildren(...this.rows(r, (q) => this.join({ ...q, lan: true }), 'Bu ağda açık sunucu görünmüyor. Kur ya da arkadaşının ekranındaki adresi yaz.')); }; load(); this.poll = setInterval(load, 2200);
   }
 
-  dressUp() { this.g.preview?.setCos(this.store.cos); }
+  dressUp() { this.g.setKind(); }
   wardrobe(b) {
-    const s = this.store, tabs = h('div', { class: 'tabs', role: 'tablist' }), grid = h('div', { class: 'grid' }), lv = h('p', { class: 'note' }, `Toplam ${s.xp} XP. Kilitli parçalar XP topladıkça açılır.`);
-    const open = (S) => { [...tabs.children].forEach((t) => t.setAttribute('aria-selected', t.dataset.k === S.k)); this.spin = S.k === 'back' ? 2.4 : 0; grid.replaceChildren(...S.list.map((it, i) => { const lock = it.xp && s.xp < it.xp; return h('button', { class: 'item', disabled: lock, 'aria-pressed': (s.cos[S.k] || 0) === i, onclick: () => { s.cos = { ...s.cos, [S.k]: i }; s.save(); this.dressUp(); open(S); } }, S.k === 'color' ? h('i', { class: 'sw', style: `background:linear-gradient(135deg,${it.b} 0 48%,${it.bar} 48% 62%,${it.n1} 62%)` }) : null, h('b', {}, it.n), lock ? h('span', {}, it.xp + ' XP') : null); })); };
-    SLOTS.forEach((S) => tabs.append(h('button', { role: 'tab', 'data-k': S.k, onclick: () => open(S) }, S.n))); [...tabs.children].forEach((t, i) => { t.dataset.k = SLOTS[i].k; }); b.append(tabs, grid, lv); open(SLOTS[0]);
+    const s = this.store, C = s.cat ? 'ccos' : 'cos', SL = s.cat ? CATSLOTS : SLOTS, tabs = h('div', { class: 'tabs', role: 'tablist' }), grid = h('div', { class: 'grid' }), lv = h('p', { class: 'note' }, `Toplam ${s.xp} XP. Kilitli parçalar XP topladıkça açılır.`);
+    const open = (S) => { [...tabs.children].forEach((t) => t.setAttribute('aria-selected', t.dataset.k === S.k)); this.spin = S.k === 'back' ? 2.4 : 0; grid.replaceChildren(...S.list.map((it, i) => { const lock = it.xp && s.xp < it.xp; return h('button', { class: 'item', disabled: lock, 'aria-pressed': (s[C][S.k] || 0) === i, onclick: () => { s[C] = { ...s[C], [S.k]: i }; s.save(); this.dressUp(); open(S); } }, S.k === 'color' ? h('i', { class: 'sw', style: `background:linear-gradient(135deg,${it.b} 0 48%,${it.bar} 48% 62%,${it.n1} 62%)` }) : null, h('b', {}, it.n), lock ? h('span', {}, it.xp + ' XP') : null, it.tip ? h('small', {}, it.tip) : null); })); };
+    SL.forEach((S) => tabs.append(h('button', { role: 'tab', 'data-k': S.k, onclick: () => open(S) }, S.n))); [...tabs.children].forEach((t, i) => { t.dataset.k = SL[i].k; }); b.append(tabs, grid, lv); open(SL[0]);
   }
   set(b) {
     const s = this.store.set, up = () => { this.store.save(); this.g.applyQuality(); this.sound.setVol(s.vol); };
@@ -98,32 +120,43 @@ export class UI {
       h('label', { class: 'fld' }, h('span', {}, 'Görüntü kalitesi'), h('select', { onchange: (e) => { s.quality = e.target.value; up(); } }, [['auto', 'Otomatik (bilgisayara göre)'], ['low', 'Düşük (en akıcı)'], ['mid', 'Orta'], ['high', 'Yüksek']].map(([v, l]) => h('option', { value: v, selected: s.quality === v }, l)))),
       chk('invert', 'Fareyi dikeyde ters çevir'), ...(app ? [] : [chk('full', 'Oyuna girince tam ekran yap (Ctrl+W sekmeyi kapatmasın diye önerilir)')]), chk('stat', 'Ping ve FPS göster'), this.keysHelp());
   }
-  keysHelp() { const k = [['Boşluk', 'yüksel, kalk'], ['Ctrl veya C', 'alçal'], ['Fare', 'baktığın yöne uç'], ['W / S', 'hızlan / havada dur'], ['Shift + W', 'son hız'], ['A / D', 'yana kay'], ['Sol tık veya Q', 'sıç'], ['1', 'silahı çek, bırak'], ['Sağ tık / sol tık', 'nişan al / ateş et'], ['R', 'doldur'], ['E', 'çocuktan kurtul'], ['G', 'guruldan'], ['Tab', 'puan tablosu']]; return h('dl', { class: 'keys' }, k.map(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])); }
+  keysHelp() { const k = this.store.cat ? KEYSC : KEYS; return h('dl', { class: 'keys' }, k.map(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])); }
 
   onPlay(o) { this.sound.start(); this.g.play(o); this.g.focus(); }
   joining(on) { $('join').hidden = !on; $('menu').hidden = on; }
   playing(o, info) {
-    this.joining(false); $('menu').hidden = true; $('hud').hidden = false; $('pause').hidden = true; this.lose(null); this.info = info; this.opt = o; $('srv').textContent = o.solo ? 'Antrenman' : info.name; this.hp(100); this.gun(false, 8); this.dirty = true; $('feed').replaceChildren();
-    if (!this.store.seen) { const t = $('hint'); t.replaceChildren(h('h3', {}, 'Nasıl uçulur'), this.keysHelp(), h('p', {}, `Araba ${XP.car}, insan ${XP.ped}, güvercin ${XP.pig}, çocuk ${XP.kid} XP. Yere değme.`)); t.hidden = false; setTimeout(() => { t.hidden = true; this.store.seen = 1; this.store.save(); }, 14000); }
+    this.joining(false); $('menu').hidden = true; $('hud').hidden = false; $('pause').hidden = true; this.lose(null); this.info = info; this.opt = o; $('srv').textContent = o.solo ? 'Antrenman' : info.name; this.hp(100); this.gun(0, MAG, 0); this.powers(null); this.scope(false); this.dirty = true; $('feed').replaceChildren();
+    const c = !!this.store.cat, K = c ? 'seenC' : 'seen';
+    if (!this.store[K]) { const t = $('hint'); t.replaceChildren(h('h3', {}, c ? 'Nasıl kedi olunur' : 'Nasıl uçulur'), this.keysHelp(), h('p', {}, c ? `Güvercini tırmala ${XP.claw}, sniper ${XP.snipe}, tabanca no scope ${XP.hip}, scope ${XP.aim}, insanı tırmala ${XP.scr} XP. İnsana ateş etme, yola çıkarken bak.` : `Araba ${XP.car}, insan ${XP.ped}, güvercin ${XP.pig}, çocuk ${XP.kid}, kedi ${XP.cat} XP. Yere değme.`)); t.hidden = false; clearTimeout(this.ht); this.ht = setTimeout(() => { t.hidden = true; this.store[K] = 1; this.store.save(); }, 14000); }
   }
-  left(why) { $('hud').hidden = true; $('pause').hidden = true; this.joining(false); $('menu').hidden = false; this.lose(null); this.mash(null); this.warn(null); this.arrow(null); $('hint').hidden = true; this.show(null); if (why) this.toast(why, 5200); }
+  left(why) { $('hud').hidden = true; $('pause').hidden = true; this.joining(false); $('menu').hidden = false; this.lose(null); this.mash(null); this.warn(null); this.arrow(null); this.powers(null); this.scope(false); $('hint').hidden = true; this.show(null); if (why) this.toast(why, 5200); }
   modal() { return !$('pause').hidden || !$('lose').hidden || !$('join').hidden || !!document.querySelector('.dlg'); }
 
   pause(on) {
     const p = $('pause'); p.hidden = !on; if (!on) { p.replaceChildren(); return; } const o = this.opt || {}, body = h('div', { class: 'body' }); this.set(body);
     const addr = o.addr?.length ? h('div', { class: 'addr' }, h('b', {}, 'Arkadaşların bu adrese gelsin'), ...o.addr.map((a) => h('code', {}, a)), h('span', {}, 'Uygulamadaki listede kendiliğinden çıkar. Uygulaması olmayan tarayıcıya http://' + o.addr[0] + ' yazar.')) : null;
-    p.append(h('section', { class: 'panel' }, h('header', {}, h('h2', {}, 'MOLA')), h('div', { class: 'bar' }, h('button', { class: 'btn', onclick: () => this.g.pause(false) }, 'Uçmaya devam'), h('button', { class: 'btn ghost', onclick: () => this.g.leave('') }, o.host ? 'Sunucuyu kapat ve çık' : 'Çık')), addr, body));
+    p.append(h('section', { class: 'panel' }, h('header', {}, h('h2', {}, 'MOLA')), h('div', { class: 'bar' }, h('button', { class: 'btn', onclick: () => this.g.pause(false) }, this.store.cat ? 'Devam et' : 'Uçmaya devam'), h('button', { class: 'btn ghost', onclick: () => this.g.leave('') }, o.host ? 'Sunucuyu kapat ve çık' : 'Çık')), addr, body));
   }
   lose(d) {
-    const e = $('lose'); e.hidden = !d; e.replaceChildren(); if (!d) return; const [a, b] = CAUSE[d.c], l = levelOf(d.total), x0 = levelXp(l), x1 = levelXp(l + 1);
-    const go = h('button', { class: 'btn big', onclick: () => this.g.respawn() }, 'Tekrar uç');
-    e.append(h('section', { class: 'lost' }, h('h2', {}, 'KAYBETTİN'), h('p', { class: 'why' }, h('b', {}, d.c === 'gun' && d.by ? `${d.by} seni vurdu.` : a), ' ', b), h('div', { class: 'nums' }, h('div', {}, h('b', {}, String(d.run)), h('span', {}, d.rec ? 'XP, yeni rekor' : 'XP bu uçuşta')), h('div', {}, h('b', {}, String(d.best)), h('span', {}, 'en iyi uçuş')), h('div', {}, h('b', {}, String(l)), h('span', {}, 'seviye'))), h('div', { class: 'lvl' }, h('i', { style: `width:${Math.round((d.total - x0) / (x1 - x0) * 100)}%` })), h('div', { class: 'bar' }, go, h('button', { class: 'btn ghost', onclick: () => this.g.leave('') }, 'Menüye dön')), h('p', { class: 'note' }, 'Boşluk tuşu da olur.'))); go.focus({ preventScroll: true });
+    const e = $('lose'); e.hidden = !d; $('foot').hidden = !!d; e.replaceChildren(); if (!d) return; const [a, b] = (d.cat && CAUSEC[d.c]) || CAUSE[d.c] || CAUSE.gun, l = levelOf(d.total), x0 = levelXp(l), x1 = levelXp(l + 1);
+    const go = h('button', { class: 'btn big', onclick: () => this.g.respawn() }, d.cat ? 'Tekrar oyna' : 'Tekrar uç');
+    e.append(h('section', { class: 'lost' }, h('h2', {}, 'KAYBETTİN'), h('p', { class: 'why' }, h('b', {}, d.by && d.c === 'gun' ? `${d.by} seni vurdu.` : d.by && d.c === 'claw' ? `${d.by} seni tırmaladı.` : a), ' ', b), h('div', { class: 'nums' }, h('div', {}, h('b', {}, String(d.run)), h('span', {}, d.rec ? 'XP, yeni rekor' : d.cat ? 'XP bu turda' : 'XP bu uçuşta')), h('div', {}, h('b', {}, String(d.best)), h('span', {}, d.cat ? 'en iyi tur' : 'en iyi uçuş')), h('div', {}, h('b', {}, String(l)), h('span', {}, 'seviye'))), h('div', { class: 'lvl' }, h('i', { style: `width:${Math.round((d.total - x0) / (x1 - x0) * 100)}%` })), h('div', { class: 'bar' }, go, h('button', { class: 'btn ghost', onclick: () => this.g.leave('') }, 'Menüye dön')), h('p', { class: 'note' }, 'Boşluk tuşu da olur.'))); go.focus({ preventScroll: true });
   }
   lids(k) { const e = $('lids'); e.hidden = k <= 0; e.style.setProperty('--k', k); }
 
   // ---------- oyun içi ----------
-  xp(a, k) { const n = { car: 'ARABA', ped: 'İNSAN', pig: 'GÜVERCİN', kid: 'ÇOCUK', kill: 'VURDUN' }[k], e = h('div', { class: 'pop k-' + k }, h('b', {}, '+' + a), h('span', {}, n)); $('pops').append(e); setTimeout(() => e.remove(), 1500); this.dirty = true; }
-  gun(on, ammo, rel) { const e = $('slot'); e.classList.toggle('on', !!on); $('ammo').textContent = on ? (rel ? 'dolduruyor' : `${ammo}/8`) : ''; $('cross').classList.toggle('gun', !!on); }
+  xp(a, k) { const n = { car: 'ARABA', ped: 'İNSAN', pig: 'GÜVERCİN', kid: 'ÇOCUK', kill: 'VURDUN', cat: 'KEDİ', claw: 'TIRMIK', scr: 'TIRMIK', snipe: 'SNIPER', hip: 'NO SCOPE', aim: 'SCOPE' }[k], e = h('div', { class: 'pop k-' + k }, h('b', {}, '+' + a), h('span', {}, n)); $('pops').append(e); setTimeout(() => e.remove(), 1500); this.dirty = true; }
+  // w: eldeki silah (0 yok, 1 tabanca, 2 sniper), rel: doldurulan
+  gun(w, am, rel) { for (const i of [1, 2]) { $('slot' + i).classList.toggle('on', w === i); $('ammo' + i).textContent = w === i ? (rel === i ? 'dolduruyor' : `${am[i]}/${MAG[i]}`) : ''; } $('cross').classList.toggle('gun', !!w); }
+  scope(on) { $('scope').hidden = !on; $('hud').classList.toggle('scoped', !!on); }
+  // kedinin süreleri: ne kadar kaldı, ne zaman açılacak
+  powers(p) {
+    const e = $('powers'); e.hidden = !p; if (!p) return; const H = p.heat, D = p.hide, J = p.jet;
+    const row = (k, on, text, w) => { const r = $('pw-' + k); r.classList.toggle('on', on); const b = r.children[1], u = r.lastElementChild.firstElementChild, W = Math.round(w * 100) + '%'; if (b.textContent !== text) b.textContent = text; if (u.style.width !== W) u.style.width = W; };
+    row('heat', H.on, H.on ? `açık, ${secs(H.left)}` : `${secs(H.left)} sonra`, H.k);
+    row('hide', D.s === 1, D.s === 0 ? 'hazır, C bas' : D.s === 1 ? (D.hid ? `görünmezsin, ${secs(D.left)}` : `C bas, ${secs(D.left)} kaldı`) : `${secs(D.left)} sonra`, D.s === 0 ? 1 : D.s === 1 ? D.left / HIDE_ON : 1 - D.left / HIDE_OFF);
+    $('pw-jet').hidden = !J; if (J) row('jet', J.on, J.v < 0.05 ? 'yakıt bitti' : `${secs(J.v)} yakıt`, J.k); $('pw-arch').hidden = !p.arch; if (p.arch) row('arch', true, secs(p.arch), p.arch / ARCH_T);
+  }
   hp(v) { $('hp').hidden = v >= 100; $('hpv').style.width = v + '%'; }
   hurt() { this.flash($('vig')); } hitmark(k) { const e = $('hitm'); e.classList.toggle('kill', !!k); this.flash(e); }
   flash(e) { e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
@@ -132,13 +165,13 @@ export class UI {
   mash(v, left = 1) { const e = $('mash'); e.hidden = v === null; if (v === null) return; $('mashv').style.width = v * 100 + '%'; $('mashl').style.width = left * 100 + '%'; }
   mashHit() { this.flash($('mashk')); }
   arrow(a, d, roof) { const e = $('arrow'); e.hidden = a === null; if (a === null) return; e.style.setProperty('--a', a + 'rad'); $('arrowt').textContent = `${roof ? 'çatıda' : 'geliyor'} ${Math.round(d)} m`; }
-  feed(n, c, by, me) { const t = { car: `${n} ezildi`, slip: `${n} terliği yedi`, gun: by ? `${by} → ${n}` : `${n} vuruldu`, cage: `${n} kafese girdi` }[c], e = h('div', { class: me ? 'me' : '' }, t); $('feed').prepend(e); while ($('feed').children.length > 5) $('feed').lastChild.remove(); setTimeout(() => e.remove(), 7000); }
+  feed(n, c, by, me) { const t = { car: `${n} ezildi`, slip: `${n} terliği yedi`, gun: by ? `${by} → ${n}` : `${n} vuruldu`, cage: `${n} kafese girdi`, claw: by ? `${by} → ${n} (tırmık)` : `${n} tırmığı yedi`, vet: `${n} veterinere gitti`, home: `${n} eve alındı` }[c], e = h('div', { class: me ? 'me' : '' }, t); $('feed').prepend(e); while ($('feed').children.length > 5) $('feed').lastChild.remove(); setTimeout(() => e.remove(), 7000); }
   toast(t, ms = 3000) { const e = h('div', {}, t); this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstChild.remove(); setTimeout(() => e.remove(), ms); }
   score(on) { $('score').hidden = !on; if (on) this.dirty = true; }
   tick(g, me) {
     const now = performance.now(); if (now - (this.tt || 0) < 200) return; this.tt = now; const s = this.store, l = levelOf(s.xp); $('lv').textContent = l; $('run').textContent = g.runXp || 0; $('lvb').style.width = clampP((s.xp - levelXp(l)) / (levelXp(l + 1) - levelXp(l))) + '%'; $('alt').textContent = Math.max(0, Math.round(me.y)) + ' m'; $('hint').hidden = $('hint').hidden || !!g.dead; $('top').hidden = !$('hint').hidden; $('tap').hidden = g.locked || g.paused || !!g.dead || this.modal();
     $('stat').textContent = s.set.stat ? `${this.opt?.solo ? '' : Math.round(g.rtt || 0) + ' ms  '}${Math.round(g.fps)} FPS` : ''; const ps = [...g.world.players.values()].sort((a, b) => b.xp - a.xp); $('top').replaceChildren(...(ps.length > 1 ? ps.slice(0, 4).map((p) => h('div', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('b', {}, String(p.xp)))) : []));
-    if (!$('score').hidden && this.dirty) { this.dirty = false; $('score').replaceChildren(h('h3', {}, `${this.info?.name || ''}  ${ps.length}/${this.info?.max || 1}`), h('table', {}, h('tr', {}, ['Güvercin', 'XP', 'Vurduğu', 'Ölüm', 'Ping'].map((t) => h('th', {}, t))), ...ps.map((p) => h('tr', { class: p.me ? 'me' : '' }, h('td', {}, p.name), h('td', {}, String(p.xp)), h('td', {}, String(p.k || 0)), h('td', {}, String(p.d || 0)), h('td', {}, p.me ? Math.round(g.rtt || 0) + '' : String(p.rtt || 0)))))); }
+    if (!$('score').hidden && this.dirty) { this.dirty = false; $('score').replaceChildren(h('h3', {}, `${this.info?.name || ''}  ${ps.length}/${this.info?.max || 1}`), h('table', {}, h('tr', {}, ['Oyuncu', 'XP', 'Avladığı', 'Ölüm', 'Ping'].map((t) => h('th', {}, t))), ...ps.map((p) => h('tr', { class: p.me ? 'me' : '' }, h('td', {}, p.name, p.cat ? h('small', {}, 'kedi') : null), h('td', {}, String(p.xp)), h('td', {}, String(p.k || 0)), h('td', {}, String(p.d || 0)), h('td', {}, p.me ? Math.round(g.rtt || 0) + '' : String(p.rtt || 0)))))); }
   }
 }
 const clampP = (v) => Math.max(0, Math.min(100, Math.round(v * 100)));

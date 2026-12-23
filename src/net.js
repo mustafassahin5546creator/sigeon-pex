@@ -36,7 +36,7 @@ export class WsTransport {
 export class LocalTransport {
   constructor(hello, bots = 8) {
     this.in = []; this.state = 'open'; this.code = 0; this.reason = '';
-    this.room = new RoomHost({ name: 'Antrenman', max: 1, bots, rate: 'lan' });
+    this.room = new RoomHost({ name: 'Antrenman', max: 1, bots, cats: 1, rate: 'lan' });
     this.c = this.room.open({ send: (d) => { if (typeof d === 'string') { for (const m of JSON.parse(d)) this.in.push(m); } else this.in.push(d, performance.now()); }, close: () => {} });
     this.now = 1; this.room.tick(this.now);
     if (hello) this.room.message(this.c, JSON.stringify(hello));

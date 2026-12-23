@@ -28,8 +28,15 @@ export class Sound {
   tone(o, type, f0, f1, t, dur, peak, a = 0.008) { const c = this.ctx, s = c.createOscillator(), g = c.createGain(); s.type = type; s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); this.env(g, t, a, peak, dur); s.connect(g).connect(o); s.start(t); s.stop(t + dur + a + 0.05); return s; }
   noise(o, type, f0, f1, q, t, dur, peak, a = 0.004) { const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur); this.env(g, t, a, peak, dur); s.connect(b).connect(g).connect(o); s.start(t, Math.random()); s.stop(t + dur + a + 0.05); }
 
+  // gırtlaktan ses: perde ve ağız açıklığı noktalarla verilir (0..1 zaman, frekans)
+  cry(o, t, d, pitch, mouth, v, m = 1) {
+    const c = this.ctx, s = c.createOscillator(), b = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(); s.type = 'sawtooth'; b.type = 'bandpass'; b.Q.value = 2.2;
+    pitch.forEach(([k, f], i) => s.frequency[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](f * m, t + k * d)); mouth.forEach(([k, f], i) => b.frequency[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](f * m, t + k * d));
+    l.frequency.value = 9; lg.gain.value = 14; l.connect(lg).connect(s.frequency); this.env(g, t, 0.05, v, d); s.connect(b).connect(g).connect(o); s.start(t); l.start(t); s.stop(t + d + 0.15); l.stop(t + d + 0.15);
+  }
+
   play(name, p, x = 1) {
-    if (!this.ctx) return; const o = this.at(p, name === 'shot' || name === 'horn' ? 110 : 65); if (!o) return;
+    if (!this.ctx) return; const o = this.at(p, name === 'snipe' ? 200 : name === 'shot' || name === 'horn' ? 110 : 65); if (!o) return;
     const t = this.ctx.currentTime + 0.004, R = Math.random();
     switch (name) {
       case 'flap': this.noise(o, 'bandpass', 620 + R * 200, 240, 0.8, t, 0.09, 0.5 * x, 0.02); break;
@@ -58,6 +65,19 @@ export class Sound {
       case 'lose': [392, 370, 349, 262].forEach((f, i) => this.tone(o, 'triangle', f, f * (i === 3 ? 0.9 : 0.99), t + i * 0.26, i === 3 ? 0.7 : 0.22, 0.38, 0.02)); break;
       case 'ui': this.tone(o, 'triangle', 620, 760, t, 0.045, 0.16); break;
       case 'land': this.noise(o, 'lowpass', 500, 150, 1, t, 0.07, 0.8); break;
+      // ---- kedi ----
+      case 'meow': this.cry(o, t, 0.62 + R * 0.2, [[0, 480], [0.18, 760], [0.55, 640], [1, 390]], [[0, 700], [0.3, 1900], [1, 800]], 0.5, 1 + R * 0.15); break;
+      case 'yowl': this.cry(o, t, 0.5, [[0, 620], [0.12, 1150], [0.5, 980], [1, 560]], [[0, 1300], [0.4, 2300], [1, 1200]], 0.6, 1 + R * 0.2); this.noise(o, 'bandpass', 3200, 2400, 1.5, t, 0.3, 0.2, 0.02); break;
+      case 'hiss': this.noise(o, 'highpass', 3600, 2600, 0.8, t, 0.85, 0.75, 0.05); this.cry(o, t + 0.25, 1.1, [[0, 260], [0.4, 420], [1, 230]], [[0, 600], [0.5, 1200], [1, 500]], 0.4, 1); break;
+      case 'claw': this.noise(o, 'bandpass', 1500, 4200, 1.6, t, 0.13, 0.55, 0.02); break;
+      case 'rip': for (const d of [0, 0.035, 0.07]) this.noise(o, 'bandpass', 5200, 1900, 2.2, t + d, 0.09, 0.7, 0.002); break;
+      case 'snipe': this.noise(o, 'lowpass', 7000, 160, 0.7, t, 0.55, 1.5, 0.001); this.tone(o, 'square', 130, 32, t, 0.2, 0.8, 0.001); this.noise(o, 'lowpass', 900, 120, 0.8, t + 0.12, 0.9, 0.35, 0.05); for (const d of [0.45, 0.72]) this.noise(o, 'bandpass', 2400, 1600, 3, t + d, 0.05, 0.35, 0.001); break;
+      case 'cry': for (let i = 0; i < 4; i++) this.cry(o, t + i * 0.62, 0.5, [[0, 420 + i * 12], [0.2, 640], [1, 400]], [[0, 900], [0.3, 1300], [1, 800]], 0.42, 1 + R * 0.1); break;
+      case 'soul': [523, 659, 784, 1047, 1319].forEach((f, i) => { this.tone(o, 'sine', f, f * 1.01, t + 0.5 + i * 0.16, 1.1, 0.2, 0.12); this.tone(o, 'triangle', f * 2, f * 2, t + 0.5 + i * 0.16, 0.7, 0.05, 0.1); }); break;
+      case 'jet': this.noise(o, 'bandpass', 520 + R * 120, 300, 0.7, t, 0.15, 0.42, 0.03); this.noise(o, 'highpass', 2600, 1800, 0.7, t, 0.12, 0.07, 0.03); break;
+      case 'heat': this.tone(o, 'sine', 180, 720, t, 0.3, 0.3, 0.02); this.tone(o, 'triangle', 720, 760, t + 0.26, 0.2, 0.14); break;
+      case 'hide': this.tone(o, 'sine', 620, 190, t, 0.38, 0.26, 0.03); this.noise(o, 'bandpass', 1800, 500, 1, t, 0.35, 0.14, 0.06); break;
+      case 'ready': this.tone(o, 'triangle', 660, 660, t, 0.07, 0.2); this.tone(o, 'triangle', 880, 880, t + 0.09, 0.12, 0.2); break;
       case 'alarm': [0, 0.16].forEach((d) => this.tone(o, 'square', 740, 620, t + d, 0.11, 0.2)); break;
       default:
     }

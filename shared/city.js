@@ -79,9 +79,22 @@ export function boostOffset(b, t) {
   if (k >= 1) return 0;
   return b.D * (1 - k * k * (3 - 2 * k));
 }
+// kediye çarpan araba durur: o yolun bütün arabaları birlikte bekler, sonra yavaşça eski düzenine yetişir
+const HB = 0.8, HA = 1.2, HR = 22;
+export function haltOffset(h, t, v) {
+  if (!h) return 0;
+  const a = t - h.t;
+  if (a <= 0) return h.o;
+  if (a < HB) return h.o - v * a * a / (2 * HB);
+  if (a < h.T) return h.o - v * (a - HB / 2);
+  if (a < h.T + HA) { const q = a - h.T; return h.o - v * (h.T - HB / 2 + q - q * q / (2 * HA)); }
+  const k = (a - h.T - HA) / HR;
+  return k >= 1 ? 0 : (h.o - v * (h.T - HB / 2 + HA / 2)) * (1 - k * k * (3 - 2 * k));
+}
+export const parked = (h, t) => !!h && t > h.t + HB * 0.6 && t < h.t + h.T + 0.3;
 export function carS(city, c, t, boosts) {
   const L = city.loops[c.loop];
-  let s = c.s0 + L.v * t;
+  let s = c.s0 + L.v * t + haltOffset(city.halts[c.loop], t, L.v);
   if (boosts) for (const b of boosts) s += boostOffset(b, t);
   return s;
 }
@@ -92,7 +105,7 @@ export function carAt(city, c, t, boosts, out) {
 // ---------- mahalle üretimi ----------
 export function buildCity(seed = 1923) {
   const R = rng(seed);
-  const C = { seed, blocks: [], buildings: [], boxes: [], trees: [], lamps: [], props: [], loops: [], cars: [] };
+  const C = { seed, blocks: [], buildings: [], boxes: [], trees: [], lamps: [], props: [], loops: [], cars: [], halts: [] };
   const box = (x0, y0, z0, x1, y1, z1, tag) => { C.boxes.push({ x0, y0, z0, x1, y1, z1, tag }); };
 
   const KIND = { '1,2': 'park', '2,1': 'okul', '0,1': 'pazar', '3,2': 'saha' };

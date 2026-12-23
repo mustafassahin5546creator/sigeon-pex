@@ -8,3 +8,4 @@ desktop/build/
 .env*
 .dev.vars
 *.log
+.claude/

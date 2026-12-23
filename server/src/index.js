@@ -1,4 +1,4 @@
-// Worldwide sunucusu: Worker (yönlendirme) + Lobby (sunucu listesi) + Room (her sunucu ayrı bir Durable Object)
+// Worldwide sunucusu: Worker (yönlendirme) + Lobby (sunucu listesi) + Room (her sunucu ayrı bir Durable Object) + Board (liderlik tablosu)
 import { RoomHost } from '../../shared/room.js';
 import { VERSION, MAX_PLAYERS, cleanName } from '../../shared/util.js';
 
@@ -33,6 +33,18 @@ export default {
           return r.ok ? json({ id, key }) : json({ error: 'Sunucu kurulamadı, tekrar dene.' }, 500);
         }
       }
+      if (p === '/scores') {
+        const board = env.BOARD.get(env.BOARD.idFromName('main'));
+        if (req.method === 'GET') return board.fetch('https://do/top');
+        if (req.method === 'POST') {
+          const raw = await req.text(); if (raw.length > 600) return json({ error: 'İstek çok büyük.' }, 413);
+          let b; try { b = JSON.parse(raw); } catch { return json({ error: 'İstek bozuk.' }, 400); }
+          if (typeof b?.tok !== 'string' || b.tok.length < 12 || b.tok.length > 64 || !Number.isFinite(b.xp) || b.xp < 0) return json({ error: 'Puan okunamadı.' }, 400);
+          // gizli anahtar saklanmaz, yalnız özeti; dışarı da özetin başı çıkar
+          const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b.tok))), id = Array.from(h.subarray(0, 16), (x) => x.toString(16).padStart(2, '0')).join('');
+          return board.fetch('https://do/put', { method: 'POST', body: JSON.stringify({ id, name: cleanName(b.name), xp: Math.floor(b.xp), ip: req.headers.get('cf-connecting-ip') || '' }) });
+        }
+      }
       const m = p.match(/^\/ws\/([a-z0-9]{8})$/);
       if (m) {
         if (req.headers.get('upgrade') !== 'websocket') return json({ error: 'WebSocket bekleniyor.' }, 426);
@@ -58,6 +70,29 @@ export class Lobby {
     }
     if (p === '/update') { const r = await req.json(); if (r.closed) this.rooms.delete(r.id); else this.rooms.set(r.id, { born: now, ...this.rooms.get(r.id), ...r, t: now }); return json({ ok: true }); }
     return json({ error: 'yok' }, 404);
+  }
+}
+
+// Toplam XP tablosu. XP'yi oyuncunun kendi oyunu bildirir (antrenman internetsiz de oynanıyor): sunucu yalnız akla sığmayan sıçramaları kırpar.
+const KEEP = 20000, FIRST = 100000, BURST = 3000, PER_S = 60;
+export class Board {
+  constructor(state) {
+    this.sql = state.storage.sql; this.hits = new Map(); this.top = null;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS s (id TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER NOT NULL, t INTEGER NOT NULL)'); this.sql.exec('CREATE INDEX IF NOT EXISTS s_xp ON s (xp DESC)');
+  }
+  async fetch(req) {
+    const now = Date.now();
+    if (new URL(req.url).pathname === '/top') return json(this.top ??= this.sql.exec('SELECT id, name, xp FROM s ORDER BY xp DESC, t LIMIT 100').toArray().map((r) => ({ i: r.id.slice(0, 10), n: r.name, x: r.xp })));
+    const { id, name, xp, ip } = await req.json();
+    let h = this.hits.get(ip); if (!h || now - h.t > 60000) { h = { t: now, n: 0 }; this.hits.set(ip, h); }
+    if (this.hits.size > 500) for (const [k, v] of this.hits) if (now - v.t > 60000) this.hits.delete(k);
+    if (++h.n > 120) return json({ error: 'Çok sık puan geliyor, bir dakika bekle.' }, 429); // okulda herkes aynı IP'den çıkabilir
+    const old = this.sql.exec('SELECT xp, t FROM s WHERE id = ?', id).toArray()[0];
+    const x = old ? Math.max(old.xp, Math.min(xp, old.xp + BURST + Math.floor((now - old.t) / 1000 * PER_S))) : Math.min(xp, FIRST);
+    this.sql.exec('INSERT INTO s (id, name, xp, t) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, xp = excluded.xp, t = excluded.t', id, name, x, now); this.top = null;
+    if (!old && this.sql.exec('SELECT COUNT(*) AS n FROM s').one().n > KEEP) this.sql.exec('DELETE FROM s WHERE id IN (SELECT id FROM s ORDER BY xp, t LIMIT 500)');
+    const n = this.sql.exec('SELECT COUNT(*) AS n FROM (SELECT 1 FROM s WHERE xp > ? LIMIT 1000)', x).one().n;
+    return json({ id: id.slice(0, 10), rank: n < 1000 ? n + 1 : 0, xp: x });
   }
 }
 

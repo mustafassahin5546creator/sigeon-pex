@@ -11,7 +11,7 @@ const imesh = (g, m, n) => { const q = new THREE.InstancedMesh(g, m, n); q.frust
 export class Effects {
   constructor(scene) {
     this.scene = scene;
-    this.poops = new Map(); this.slips = new Map(); this.parts = []; this.splats = []; this.att = []; this.bubbles = []; this.tracers = [];
+    this.poops = new Map(); this.slips = new Map(); this.parts = []; this.splats = []; this.att = []; this.bubbles = []; this.tracers = []; this.cuts = [];
     this.pm = imesh(new Geo().sph('#fdfdf5', 0.09, 0, 0, 0, 1, 1.35, 1, 8).sph('#6d6b50', 0.045, 0.04, -0.06, 0.05, 1, 1, 1, 6).build(), vmat, 60);
     this.sm = imesh(slipperGeo(), vmat, 30);
     const pg = new THREE.PlaneGeometry(1, 1);
@@ -25,7 +25,7 @@ export class Effects {
     this.lineG = new THREE.BufferGeometry(); this.lineP = new Float32Array(24 * 6); this.lineG.setAttribute('position', new THREE.BufferAttribute(this.lineP, 3));
     this.lines = new THREE.LineSegments(this.lineG, new THREE.LineBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.9 })); this.lines.frustumCulled = false; scene.add(this.lines);
   }
-  clear() { this.poops.clear(); this.slips.clear(); this.parts.length = 0; this.splats.length = 0; this.att.length = 0; this.tracers.length = 0; for (const b of this.bubbles) this.scene.remove(b.s); this.bubbles.length = 0; }
+  clear() { this.poops.clear(); this.slips.clear(); this.parts.length = 0; this.splats.length = 0; this.att.length = 0; this.tracers.length = 0; for (const b of this.bubbles) this.scene.remove(b.s); this.bubbles.length = 0; for (const c of this.cuts) this.scene.remove(c.s); this.cuts.length = 0; }
 
   poop(key, p, v, t) { this.poops.set(key, { p, v, t }); }
   slip(id, p, v, t, end) { this.slips.set(id, { p, v, t, end }); }
@@ -35,6 +35,11 @@ export class Effects {
 
   feathers(x, y, z, n, colors, pw = 3) { for (let i = 0; i < n; i++) this.parts.push({ f: true, x, y, z, vx: (Math.random() - 0.5) * pw * 2, vy: Math.random() * pw, vz: (Math.random() - 0.5) * pw * 2, t: 0, l: 2 + Math.random() * 1.6, s: 0.8 + Math.random(), c: colors[i % colors.length], a: Math.random() * 6, w: 2 + Math.random() * 4 }); }
   burst(x, y, z, n, color, pw = 2.6, size = 1, life = 0.7, g = 9) { for (let i = 0; i < n; i++) this.parts.push({ f: false, x, y, z, vx: (Math.random() - 0.5) * pw * 2, vy: Math.random() * pw, vz: (Math.random() - 0.5) * pw * 2, t: 0, l: life * (0.6 + Math.random() * 0.7), s: size * (0.5 + Math.random()), c: color, g }); }
+  // havada üç pençe izi
+  slash(p, big = 1) {
+    this.slT = this.slT || tex(256, 256, (g) => { g.lineCap = 'round'; for (const [w, c] of [[30, 'rgba(120,8,22,.95)'], [15, '#fff3e8']]) for (let i = 0; i < 3; i++) { g.strokeStyle = c; g.lineWidth = w - i * 1.5; g.beginPath(); g.moveTo(70 + i * 62, 34 + i * 6); g.quadraticCurveTo(92 + i * 50, 130, 34 + i * 58, 222 - i * 8); g.stroke(); } }, false);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.slT, transparent: true, depthTest: false })); s.position.set(p[0], p[1], p[2]); s.renderOrder = 18; s.material.rotation = Math.random() * 0.8 - 0.4; this.scene.add(s); this.cuts.push({ s, t: 0, k: big });
+  }
   tracer(a, b) { this.tracers.push({ a, b, t: 0 }); if (this.tracers.length > 20) this.tracers.shift(); }
 
   bubble(text, follow, dur = 2.2, color = '#1b1b1f', bg = '#fffdf6') {
@@ -88,6 +93,7 @@ export class Effects {
     this.lineP.fill(0); this.tracers = this.tracers.filter((q) => (q.t += dt) < 0.09);
     this.tracers.forEach((q, i) => { const e = q.t / 0.09; for (let j = 0; j < 3; j++) { this.lineP[i * 6 + j] = q.a[j] + (q.b[j] - q.a[j]) * e * 0.6; this.lineP[i * 6 + 3 + j] = q.a[j] + (q.b[j] - q.a[j]) * Math.min(1, e * 0.6 + 0.4); } });
     this.lineG.attributes.position.needsUpdate = true; this.lines.visible = this.tracers.length > 0;
+    this.cuts = this.cuts.filter((q) => { q.t += dt; const k = q.t / 0.34; if (k >= 1) { this.scene.remove(q.s); q.s.material.dispose(); return false; } const s = q.k * (0.55 + Math.min(1, k * 3.4) * 0.4); q.s.scale.set(s, s, 1); q.s.material.opacity = k < 0.45 ? 1 : (1 - k) / 0.55; return true; });
     // balonlar
     this.bubbles = this.bubbles.filter((q) => {
       q.t += dt; const o = q.follow();

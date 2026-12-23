@@ -1,12 +1,13 @@
 // Oyunun kuralları. Hem Cloudflare odasında, hem LAN sunucusunda, hem de tarayıcıda (antrenman) aynen çalışır.
-import { buildCity, CAR_TYPES, CURB, RING, ringPoint, ringU, ringRoute, ringDist, carAt, carS, boostOffset, prepLeg, legAt, botAt } from './city.js';
-import { XP, FREE, ROAD, CAUGHT, THROWN, DEAD, F_GUN, F_GROUND, POOP_G, POOP_CD, SHOT_CD, SLIP_G, MASH_TIME, clamp, lerp, mod, rng, r2, r3 } from './util.js';
+import { buildCity, CAR_TYPES, CURB, RING, ringPoint, ringU, ringRoute, ringDist, carAt, carS, boostOffset, prepLeg, legAt, botAt, parked } from './city.js';
+import { XP, FREE, ROAD, CAUGHT, THROWN, DEAD, F_GUN, F_AIM, F_GROUND, K_SNIPE, POOP_G, POOP_CD, SHOT_CD, SNIPE_CD, SLIP_G, MASH_TIME, clamp, lerp, mod, rng, r2, r3 } from './util.js';
+import { catRules } from './cat.js';
 
 const KID_H = 1.3, PED_H = 1.75;
 const v2 = (a) => a.map(r2);
 
 export class GameCore {
-  constructor({ bots = 6, seed = 1923, rand } = {}) {
+  constructor({ bots = 6, cats = 0, seed = 1923, rand } = {}) {
     this.city = buildCity(seed);
     this.rand = rand || rng((Math.random() * 1e9) | 0);
     this.time = 0;
@@ -27,6 +28,7 @@ export class GameCore {
     }
     for (const p of this.peds) this.pedOut(p, true);
     for (const k of this.kids) this.kidWander(k, true);
+    this.initCats(cats);
     for (let i = 0; i < bots; i++) { const B = { i, l: null, tok: 0 }; this.bots.push(B); this.botPerch(B, this.perch(), true); }
     this.ev.length = 0;
   }
@@ -43,6 +45,7 @@ export class GameCore {
       if (due.length) { this.timers = this.timers.filter((q) => q.t > now); due.sort((a, b) => a.t - b.t); for (const q of due) q.fn(); }
     }
     this.stepPoops(now);
+    this.catTick(now);
     if (this.slips.length) this.slips = this.slips.filter((s) => now < s.end + 0.4);
     for (const [c, list] of this.boosts) { const l = list.filter((b) => now < b.t + b.T + 8.5); if (l.length) this.boosts.set(c, l); else this.boosts.delete(c); }
     for (const p of this.players.values()) if (p.st === FREE && p.hp < 100 && now - p.hurtT > 5) p.hp = Math.min(100, p.hp + 15 * dt);
@@ -57,6 +60,7 @@ export class GameCore {
     const wire = { m: l.m, t: l.t, v: l.v, p: l.p };
     if (l.f !== undefined) wire.f = l.f;
     if (l.g) wire.g = 1;
+    if (l.h) wire.h = 1;
     n.leg = prepLeg({ ...wire }); n.wire = wire;
     this.emit({ e: 'leg', k: kind, i: n.i, l: wire });
     return n.leg;
@@ -229,23 +233,7 @@ export class GameCore {
     this.setLeg('k', k, { m: 5, t: this.time, v: 0, p: [q.x, q.y, q.z], f: yaw });
     this.at(this.time + 0.55, () => {
       if (k.tok !== tok) return;
-      if (this.players.get(p.i) === p && p.st === FREE) {
-        const o = [q.x, q.y + 1.25, q.z], lag = clamp(this.time - p.ts, 0, 0.3);
-        const base = p.pos.map((v, i) => v + p.vel[i] * lag);
-        let T = 0.3, tg = base;
-        for (let i = 0; i < 4; i++) { tg = base.map((v, j) => v + p.vel[j] * T); T = clamp(Math.hypot(tg[0] - o[0], tg[1] - o[1], tg[2] - o[2]) / 27, 0.12, 3); }
-        const e = Math.min(0.55, T * 0.45), j = () => (this.rand() * 2 - 1) * e;
-        const v = [(tg[0] + j() - o[0]) / T, (tg[1] + j() - o[1]) / T + 0.5 * SLIP_G * T, (tg[2] + j() - o[2]) / T];
-        const s = { id: this.nid++, p: v2(o), v: v2(v), t: r3(this.time), k: k.i };
-        s.end = s.t + 3.2;
-        // duvara çarpıyorsa orada biter
-        for (let a = 0.05; a < 3.2; a += 0.025) {
-          const y = s.p[1] + s.v[1] * a - 0.5 * SLIP_G * a * a;
-          if (y < 0.1 || this.city.hitPoint(s.p[0] + s.v[0] * a, y, s.p[2] + s.v[2] * a)) { s.end = s.t + a; break; }
-        }
-        this.slips.push(s);
-        this.emit({ e: 'slip', id: s.id, k: k.i, i: p.i, p: s.p, v: s.v, t: s.t, x: r3(s.end) });
-      }
+      if (this.players.get(p.i) === p && p.st === FREE) this.throwSlip([q.x, q.y + 1.25, q.z], p, { k: k.i });
       k.throws++;
       this.at(this.time + 0.75, () => { if (k.tok === tok) this.kidHunt(k, tok); });
     });
@@ -268,6 +256,12 @@ export class GameCore {
 
   // ---------- yabani güvercinler ----------
   perch() {
+    if (this.hasCat && this.rand() < 0.45) { // kedi varsa bazıları kaldırıma konar, avlanacak kuş olsun
+      for (let k = 0; k < 8; k++) {
+        const q = ringPoint(this.city.blocks[Math.floor(this.rand() * 16)], this.rand() * 4, 19.9 + this.rand() * 0.6);
+        if (!this.city.hitPoint(q[0], CURB + 0.2, q[1])) return { p: v2([q[0], CURB, q[1]]), f: r2(this.rand() * 6.28) };
+      }
+    }
     const B = this.city.buildings[Math.floor(this.rand() * this.city.buildings.length)], n = Math.floor(this.rand() * 4);
     const s = this.rand() * 1.6 - 0.8, w = B.w / 2 - 0.15, d = B.d / 2 - 0.15;
     const p = n === 0 ? [B.x + s * w, B.z - d] : n === 1 ? [B.x + w, B.z + s * d] : n === 2 ? [B.x + s * w, B.z + d] : [B.x - w, B.z + s * d];
@@ -277,7 +271,7 @@ export class GameCore {
   botPerch(B, s) {
     const tok = ++B.tok;
     this.botLeg(B, { k: 0, a: s.p, f: s.f, t: r3(this.time) });
-    this.at(this.time + 4 + this.rand() * 10, () => { if (B.tok === tok) this.botFly(B); });
+    this.at(this.time + (s.p[1] < 1 ? 14 : 4) + this.rand() * 10, () => { if (B.tok === tok) this.botFly(B); });
   }
   botFly(B) {
     const tok = ++B.tok, o = botAt(B.l, this.time, {}), s = this.perch();
@@ -297,14 +291,14 @@ export class GameCore {
     let i = 0;
     while ([...this.players.values()].some((p) => p.i === i)) i++;
     const p = {
-      i, name: info.name, cos: info.cos, xp: saved?.xp || 0, kills: saved?.kills || 0, deaths: saved?.deaths || 0, run: 0, st: DEAD, hp: 100, ep: 0, tok: 0,
+      i, name: info.name, cos: info.cos, cat: !!info.cat, hid: false, hide: { s: 0, T: 0 }, lastClaw: -9, xp: saved?.xp || 0, kills: saved?.kills || 0, deaths: saved?.deaths || 0, run: 0, st: DEAD, hp: 100, ep: 0, tok: 0,
       pos: [0, 30, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, flags: 0, ts: 0, hist: [], safe: 0, lastPoop: -9, lastShot: -9, hurtT: -9, dieT: -9, active: this.time, rtt: 0, kid: null, pin: null,
     };
     this.players.set(i, p);
     this.emit({ e: 'join', p: this.pub(p) });
     return p;
   }
-  pub(p) { return { i: p.i, n: p.name, c: p.cos, x: p.xp, k: p.kills, d: p.deaths, st: p.st, hp: Math.round(p.hp) }; }
+  pub(p) { return { i: p.i, n: p.name, c: p.cos, ct: p.cat ? 1 : 0, x: p.xp, k: p.kills, d: p.deaths, st: p.st, hp: Math.round(p.hp) }; }
 
   removePlayer(p) {
     p.tok++;
@@ -315,17 +309,19 @@ export class GameCore {
   }
 
   spawn(p) {
-    let best = null, bd = -1;
-    for (let k = 0; k < 6; k++) {
+    let best = p.cat ? this.catSpot() : null, bd = -1;
+    for (let k = 0; k < 6 && !p.cat; k++) {
       const s = this.city.roofSpot(this.rand);
       let d = 60;
       for (const q of this.players.values()) if (q !== p && q.st === FREE) d = Math.min(d, Math.hypot(q.pos[0] - s.x, q.pos[2] - s.z));
       if (d > bd) { bd = d; best = s; }
     }
-    p.tok++; p.st = FREE; p.hp = 100; p.run = 0; p.ep = (p.ep + 1) & 255; p.kid = null; p.pin = null; p.hist.length = 0;
+    p.tok++; p.st = FREE; p.hp = 100; p.run = 0; p.ep = (p.ep + 1) & 255; p.kid = null; p.pin = null; p.hist.length = 0; p.hid = false; p.hide = { s: 0, T: 0 };
     p.pos = [best.x, best.y, best.z]; p.vel = [0, 0, 0]; p.safe = this.time + 3; p.ts = this.time; p.flags = 0;
     p.yaw = Math.atan2(best.x - best.b.x, best.z - best.b.z) + Math.PI;
+    if (p.cat) p.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z) + Math.PI / 2;
     this.emit({ e: 'spawn', i: p.i, ep: p.ep, p: v2(p.pos), y: r2(p.yaw), t: r3(p.safe) });
+    if (this.cats.length) this.catNear(p);
   }
 
   award(p, amt, kind) {
@@ -376,7 +372,7 @@ export class GameCore {
     p.pos = s.pos; p.vel = s.vel; p.yaw = s.yaw; p.pitch = s.pitch; p.flags = s.flags; p.ts = t;
     p.hist.push({ t, x: s.pos[0], y: s.pos[1], z: s.pos[2] });
     if (p.hist.length > 70) p.hist.splice(0, 20);
-    if (this.time < p.safe) { if (p.flags & F_GROUND) this.touchGround(p); return; }
+    if (this.time < p.safe) { if (!p.cat && p.flags & F_GROUND) this.touchGround(p); return; }
     // terlik ve araba teması, oyuncunun kendi zaman damgasıyla
     if (last && t - last.t < 0.5) {
       for (const q of this.slips) {
@@ -390,8 +386,11 @@ export class GameCore {
         }
       }
     }
-    if (p.pos[1] < 2.7 && this.carHit(p.pos[0], p.pos[1] + 0.2, p.pos[2], t, 0.1)) { this.die(p, 'car'); return; }
-    if (p.flags & F_GROUND) this.touchGround(p);
+    if (p.pos[1] < 2.7) {
+      const h = this.carHit(p.pos[0], p.pos[1] + 0.2, p.pos[2], t, 0.1);
+      if (h && !parked(this.city.halts[h.c.loop], t)) { if (p.cat) { this.die(p, 'vet'); this.vetRide(p, h.c); } else this.die(p, 'car'); return; }
+    }
+    if (!p.cat && p.flags & F_GROUND) this.touchGround(p);
   }
 
   carHit(x, y, z, t, pad) {
@@ -420,7 +419,7 @@ export class GameCore {
   // ---------- kaka ----------
   poop(p, m) {
     const now = this.time;
-    if (p.st !== FREE || now - p.lastPoop < POOP_CD * 0.75) return;
+    if (p.cat || p.st !== FREE || now - p.lastPoop < POOP_CD * 0.75) return;
     if (!Array.isArray(m.p) || !Array.isArray(m.v) || [...m.p, ...m.v].some((v) => !Number.isFinite(v)) || m.p.length !== 3 || m.v.length !== 3) return;
     if (Math.hypot(m.p[0] - p.pos[0], m.p[1] - p.pos[1], m.p[2] - p.pos[2]) > 12) return;
     p.lastPoop = now; p.active = now;
@@ -457,7 +456,7 @@ export class GameCore {
         if (p === me || p.st === DEAD || p.st === THROWN) continue;
         for (const w of p.st === FREE ? [p.pos, this.posAt(p, t - 0.1)] : [p.pin || p.pos]) {
           const dy = y - w[1] - 0.3;
-          if ((x - w[0]) ** 2 + dy * dy + (z - w[2]) ** 2 < 0.5) { this.splat(q, 'pig', p.i, x, y, z); if (live) this.award(me, XP.pig, 'pig'); return true; }
+          if ((x - w[0]) ** 2 + dy * dy + (z - w[2]) ** 2 < 0.5) { this.splat(q, 'pig', p.i, x, y, z); if (live) { if (p.cat) this.award(me, XP.cat, 'cat'); else this.award(me, XP.pig, 'pig'); } return true; }
         }
       }
       for (const B of this.bots) {
@@ -467,6 +466,15 @@ export class GameCore {
           if (B.l.k === 0) this.botFly(B);
           return true;
         }
+      }
+    }
+    for (const C of this.cats) {
+      if (C.st === 'dead') continue;
+      const o = legAt(C.leg, t, this.o);
+      if ((x - o.x) ** 2 + (z - o.z) ** 2 < 0.42 && y > o.y && y < o.y + 0.85) {
+        this.splat(q, 'cat', C.i, x, y, z); if (live) this.award(me, XP.cat, 'cat');
+        this.catFlee(C);
+        return true;
       }
     }
     if (y < 24) {
@@ -488,6 +496,10 @@ export class GameCore {
           this.pedPanic(p);
           return true;
         }
+      }
+      for (const n of this.moms) { // terlikli anne: aldırmaz, işine bakar
+        const o = legAt(n.leg, t, this.o);
+        if (!o.hid && (x - o.x) ** 2 + (z - o.z) ** 2 < 0.32 && y > 0 && y < PED_H + 0.2) { this.splat(q, 'mom', n.i, x, y, z, null, { l: v2([x - o.x, y - o.y, z - o.z]) }); if (live) this.award(me, XP.ped, 'ped'); return true; }
       }
       const h = this.carHit(x, y, z, t, 0.12);
       if (h) {
@@ -512,15 +524,15 @@ export class GameCore {
 
   // ---------- silah ----------
   shot(p, m) {
-    const now = this.time;
-    if (p.st !== FREE || !(p.flags & F_GUN) || now - p.lastShot < SHOT_CD * 0.8) return;
+    const now = this.time, sn = p.cat && m.w === 2 && !!(p.flags & K_SNIPE), far = sn ? 300 : 160;
+    if (p.st !== FREE || !(p.flags & F_GUN) || now - p.lastShot < (p.sn ? SNIPE_CD : SHOT_CD) * 0.8) return;
     if (!Array.isArray(m.o) || !Array.isArray(m.d) || m.o.length !== 3 || m.d.length !== 3 || [...m.o, ...m.d].some((v) => !Number.isFinite(v))) return;
     if (Math.hypot(m.o[0] - p.pos[0], m.o[1] - p.pos[1], m.o[2] - p.pos[2]) > 14) return;
     const l = Math.hypot(...m.d); if (l < 0.5) return;
-    p.lastShot = now; p.active = now;
+    p.lastShot = now; p.active = now; p.sn = sn;
     const o = m.o, d = m.d.map((v) => v / l), ts = clamp(+m.ts || now, now - 0.4, now + 0.05), rt = clamp(+m.rt || ts, now - 0.7, now);
-    const w = this.city.ray(o[0], o[1], o[2], d[0], d[1], d[2], 160);
-    let best = w ? w.t : 160, hit = null;
+    const w = this.city.ray(o[0], o[1], o[2], d[0], d[1], d[2], far);
+    let best = w ? w.t : far, hit = null;
     const near = (x, y, z) => { const a = (x - o[0]) * d[0] + (y - o[1]) * d[1] + (z - o[2]) * d[2]; return [a, Math.hypot(o[0] + d[0] * a - x, o[1] + d[1] * a - y, o[2] + d[2] * a - z)]; };
     for (const q of this.players.values()) {
       if (q === p || q.st === DEAD) continue;
@@ -534,29 +546,42 @@ export class GameCore {
       const [a, r] = near(c.x, c.y + 0.28, c.z);
       if (a > 0.3 && a < best && r < 0.42) { best = a; hit = { k: 'bot', B }; }
     }
-    // insana ateş etmeye kalkarsan kafes
-    const human = (leg, h) => {
-      const c = legAt(leg, ts, this.o);
+    for (const C of this.cats) {
+      if (C.st === 'dead') continue;
+      const c = legAt(C.leg, ts, this.o), [a, r] = near(c.x, c.y + 0.32, c.z);
+      if (a > 0.3 && a < best && r < 0.45) { best = a; hit = { k: 'npc', C }; }
+    }
+    // insana ateş etmeye kalkarsan güvercin kafeste, kedi bir evin mutfağında uyanır
+    const human = (kind, n, h) => {
+      const c = legAt(n.leg, ts, this.o);
       if (c.hid) return;
-      for (let y = 0.2; y <= h; y += 0.35) { const [a, r] = near(c.x, c.y + y, c.z); if (a > 0 && a < best + 0.4 && r < 0.6) { best = Math.min(best, a); hit = { k: 'human' }; return; } }
+      for (let y = 0.2; y <= h; y += 0.35) { const [a, r] = near(c.x, c.y + y, c.z); if (a > 0 && a < best + 0.4 && r < 0.6) { best = Math.min(best, a); hit = { k: 'human', kind, n, o: { ...c } }; return; } }
     };
-    for (const q of this.peds) human(q.leg, PED_H);
-    for (const q of this.kids) human(q.leg, KID_H);
+    for (const q of this.peds) human('p', q, PED_H);
+    for (const q of this.kids) human('k', q, KID_H);
+    for (const q of this.moms) human('m', q, PED_H);
+    for (const q of this.aids) human('h', q, PED_H);
     const e = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    this.emit({ e: 'shot', o: p.i, a: v2(o), b: v2(e), k: hit ? hit.k : w ? 'w' : 'n', n: w && !hit ? w.n : undefined });
+    this.emit({ e: 'shot', o: p.i, a: v2(o), b: v2(e), k: hit ? hit.k : w ? 'w' : 'n', n: w && !hit ? w.n : undefined, w: sn ? 2 : undefined });
     if (!hit) return;
-    if (hit.k === 'human') { this.die(p, 'cage'); return; }
-    if (hit.k === 'bot') { this.emit({ e: 'botdie', i: hit.B.i, p: v2(e) }); this.botDie(hit.B); this.award(p, XP.kill, 'kill'); return; }
+    if (hit.k === 'human') { this.die(p, p.cat ? 'home' : 'cage'); this.takeHome(p, hit); return; }
+    // kedi: sniper 5, tabancayla nişansız 10, nişan alarak 5
+    const kind = !p.cat ? 'kill' : sn ? 'snipe' : (m.a ?? p.flags & F_AIM) ? 'aim' : 'hip', xp = XP[kind];
+    if (hit.k === 'bot') { this.emit({ e: 'botdie', i: hit.B.i, p: v2(e) }); this.botDie(hit.B); this.award(p, xp, kind); return; }
+    if (hit.k === 'npc') { if (!this.catHurt(hit.C, sn ? 100 : 40, p, 'gun', xp, kind)) { if (p.cat) this.arch({ k: 'P', q: p }, { k: 'C', q: hit.C }); else this.catFlee(hit.C); } return; }
     const q = hit.q;
     if (now < q.safe) return;
-    q.hp -= hit.head ? 100 : 40; q.hurtT = now;
-    if (q.hp <= 0) { p.kills++; this.die(q, 'gun', p.i); this.award(p, XP.kill, 'kill'); } else this.emit({ e: 'hurt', i: q.i, hp: Math.round(q.hp), b: p.i });
+    q.hp -= hit.head || sn ? 100 : 40; q.hurtT = now;
+    if (q.hp <= 0) { p.kills++; this.die(q, 'gun', p.i); this.award(p, xp, kind); return; }
+    this.emit({ e: 'hurt', i: q.i, hp: Math.round(q.hp), b: p.i });
+    if (p.cat && q.cat) this.arch({ k: 'P', q: p }, { k: 'P', q });
   }
 
   onMessage(p, m) {
     switch (m.t) {
       case 'poop': return this.poop(p, m);
       case 'shot': return this.shot(p, m);
+      case 'claw': return this.claw(p, m);
       case 'esc': if (p.st === CAUGHT && this.time < p.mashEnd + 0.15) { const k = this.release(p, 'esc'); if (k) { const tok = ++k.tok; k.st = 'cry'; const o = this.kidPos(k); this.setLeg('k', k, { m: 6, t: this.time, v: 0, p: [o.x, o.y, o.z] }); this.at(this.time + 2.4, () => { if (k.tok === tok) this.kidWander(k); }); } } return;
       case 'mash': if (p.st === CAUGHT) this.emit({ e: 'mash', i: p.i }); return;
       case 'spawn': if (p.st === DEAD && this.time - p.dieT > 1) this.spawn(p); return;
@@ -571,6 +596,9 @@ export class GameCore {
       seed: this.city.seed, t: r3(this.time), players: [...this.players.values()].map((p) => this.pub(p)),
       peds: this.peds.map((p) => p.wire), kids: this.kids.map((k) => k.wire), bots: this.bots.map((b) => b.l),
       boosts: [...this.boosts].flatMap(([c, l]) => l.map((b) => ({ c, ...b }))),
+      moms: this.moms.map((q) => q.wire), aids: this.aids.map((q) => q.wire), cats: this.cats.map((q) => q.wire),
+      halts: this.city.halts.map((h, l) => h && { l, ...h }).filter(Boolean),
     };
   }
 }
+Object.assign(GameCore.prototype, catRules);
