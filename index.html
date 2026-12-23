@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sigeon Pex</title>
+<meta name="description" content="Mahallenin çatılarında uç, aşağıdakilerin üstüne sıç, terlikten kaç. Çok oyunculu güvercin oyunu.">
+<meta name="theme-color" content="#14459a">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="xpbox"><div class="lvn"><span>SEVİYE</span><b id="lv">1</b></div><div class="lvr"><b id="run">0</b><span>XP bu uçuşta</span><div class="lvl"><i id="lvb"></i></div></div></div>
+  <div id="top"></div>
+  <div id="feed"></div>
+  <div id="cross"></div>
+  <div id="hitm"></div>
+  <div id="pops"></div>
+  <div id="warn" role="status" hidden></div>
+  <div id="arrow" hidden><i></i><span id="arrowt"></span></div>
+  <div id="mash" hidden><kbd id="mashk">E</kbd><div><b>E'ye art arda bas, kurtul!</b><div class="mb"><i id="mashv"></i></div><div class="mb thin"><i id="mashl"></i></div></div></div>
+  <div id="foot"><div id="slot"><kbd>1</kbd><svg viewBox="0 0 64 36" aria-hidden="true"><path d="M4 8h52v4h4v5H36l-2 5h-8l-4 11H10l4-16H4z"/></svg><span id="ammo"></span></div><div id="hp" hidden><i id="hpv"></i></div></div>
+  <div id="info"><span id="srv"></span><span id="alt"></span><span id="stat"></span></div>
+  <div id="tap" hidden>Uçmak için ekrana tıkla</div>
+  <div id="hint" hidden></div>
+  <div id="score" hidden></div>
+  <div id="vig"></div>
+  <div id="dirt"></div>
+</div>
+
+<div id="lids" hidden><i></i><i></i></div>
+<main id="menu"></main>
+<div id="join" hidden><p>Mahalleye uçuluyor…</p></div>
+<div id="pause" hidden></div>
+<div id="lose" hidden></div>
+<div id="toasts" role="status"></div>
+<div id="nope" hidden><p>Bu oyun klavye ve fare ister. Bilgisayardan gel, çatıda bekliyoruz.</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "sigeon-pex-lan",
+  "productName": "Sigeon Pex LAN",
+  "version": "1.0.0",
+  "description": "Sigeon Pex LAN sürümü",
+  "main": "app/main.cjs",
+  "author": "Sigeon Pex",
+  "homepage": "https://sigeon-pex-meb.vercel.app",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.sigeonpex.lan",
+    "productName": "Sigeon Pex LAN",
+    "executableName": "SigeonPexLAN",
+    "copyright": "Sigeon Pex",
+    "directories": { "output": "out", "buildResources": "build" },
+    "files": ["app/**/*", "package.json"],
+    "electronLanguages": ["tr", "en-US"],
+    "compression": "normal",
+    "npmRebuild": false,
+    "win": { "icon": "build/icon.png", "signAndEditExecutable": true },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sigeon Pex LAN",
+      "artifactName": "Sigeon-Pex-LAN-Kurulum.exe",
+      "installerLanguages": ["tr_TR"],
+      "language": "1055",
+      "uninstallDisplayName": "Sigeon Pex LAN",
+      "differentialPackage": false
+    },
+    "portable": { "artifactName": "Sigeon-Pex-LAN-Tasinabilir.exe", "unpackDirName": "SigeonPexLAN" }
+  }
+}

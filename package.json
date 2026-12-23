@@ -1,0 +1,25 @@
+{
+  "name": "sigeon-pex",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "SIGEON PEX - mahallenin çatılarında çok oyunculu güvercin oyunu",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5190",
+    "build": "vite build",
+    "test": "node tools/coretest.mjs",
+    "server:dev": "npm --prefix server run dev",
+    "server:deploy": "npm --prefix server run deploy",
+    "lan": "node lan/cli.mjs",
+    "desktop": "node scripts/build-desktop.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.2.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "vite": "8.4.1",
+    "ws": "^8.18.0"
+  }
+}

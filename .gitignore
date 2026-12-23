@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.vercel/
+desktop/app/
+desktop/out/
+desktop/build/
+.env*
+.dev.vars
+*.log
