@@ -71,7 +71,7 @@ export class Game {
     if (me.st !== FREE) return;
     if (c === 'Digit1' || c === 'Numpad1') this.draw(1);
     if ((c === 'Digit2' || c === 'Numpad2') && me.cat) this.draw(2);
-    if (c === 'KeyQ' || c === 'KeyF') this.act();
+    if (c === 'KeyF' && me.cat) this.heatUp(); else if (c === 'KeyQ' || c === 'KeyF') this.act();
     if (c === 'KeyR' && this.gun) this.reload();
     if (c === 'KeyG') this.net.send({ t: 'coo' });
   }
@@ -120,7 +120,7 @@ export class Game {
   event(e) {
     const w = this.world, mine = e.i === w.me && w.me >= 0, ui = this.ui, S = this.sound;
     switch (e.e) {
-      case 'spawn': if (mine) { const me = w.mine(); this.ep = e.ep; this.flight = me.cat ? this.catF : this.birdF; this.catF.hasJet = me.cat && me.cos.back === 1; this.heatT = w.time; this.heatOn = false; this.flight.reset(e.p); this.yaw = e.y; this.pitch = -0.2; this.lost = false; this.dead = null; this.gun = 0; this.am = [...MAG]; this.rel = 0; this.wait = 0; this.runXp = 0; this.gunUi(); ui.lose(null); ui.lids(0); this.cageOn = false; ui.warn(null); ui.hp(100); if (this.paper) this.paper = null; this.jumpCam = true; } break;
+      case 'spawn': if (mine) { const me = w.mine(); this.ep = e.ep; this.flight = me.cat ? this.catF : this.birdF; this.catF.hasJet = me.cat && me.cos.back === 1; this.heatT = -99; this.heatOn = false; this.heatOk = true; this.flight.reset(e.p); this.yaw = e.y; this.pitch = -0.2; this.lost = false; this.dead = null; this.gun = 0; this.am = [...MAG]; this.rel = 0; this.wait = 0; this.runXp = 0; this.gunUi(); ui.lose(null); ui.lids(0); this.cageOn = false; ui.warn(null); ui.hp(100); if (this.paper) this.paper = null; this.jumpCam = true; } break;
       case 'free': if (mine) { this.ep = e.ep; this.flight.reset(e.p, true, e.up); this.wait = 0; ui.mash(null); ui.warn(null); if (e.w === 'rescue') ui.toast('Arkadaşın çocuğun kafasına sıçtı, kurtuldun!'); else if (e.w === 'esc') ui.toast('Kurtuldun, uç!'); } break;
       case 'catch': if (mine) { this.mash = 0; this.escSent = false; this.gun = 0; this.gunUi(); ui.warn('Çocuk seni gördü!', 1.2); S.play('alarm'); } break;
       case 'thrown': if (mine) { ui.mash(null); ui.warn('Çocuk seni yola fırlattı!', 1.4); } break;
@@ -228,11 +228,13 @@ export class Game {
     void S;
   }
 
-  // kedinin süreleri: ısı görüşü 10 sn bekler 5 sn açık kalır, görünmezlik sunucudan gelir
+  // ısı görüşü yalnız F'ye basınca açılır: 5 sn sürer, bitince 10 sn'de dolar
+  heatUp() { const t = this.world.time; if (this.dead || t - this.heatT < HEAT_ON + HEAT_OFF) return; this.heatT = t; }
+  // kedinin süreleri: görünmezlik sunucudan gelir
   power(me, f) {
-    const w = this.world, c = (w.time - this.heatT) % (HEAT_OFF + HEAT_ON), on = c >= HEAT_OFF; if (on !== this.heatOn) { this.heatOn = on; this.sound.play(on ? 'heat' : 'click'); }
+    const w = this.world, c = w.time - this.heatT, on = c >= 0 && c < HEAT_ON, ok = c >= HEAT_ON + HEAT_OFF; if (ok && !this.heatOk) this.sound.play('ready'); this.heatOk = ok; if (on !== this.heatOn) { this.heatOn = on; this.sound.play(on ? 'heat' : 'click'); }
     const h = me.hide, a = w.arches.get('P' + me.i);
-    this.ui.powers({ heat: { on, left: on ? HEAT_OFF + HEAT_ON - c : HEAT_OFF - c, k: on ? (HEAT_OFF + HEAT_ON - c) / HEAT_ON : c / HEAT_OFF }, hide: { s: h.s, left: Math.max(0, h.T - w.time), hid: me.hid }, jet: f.hasJet ? { on: f.jet, v: f.fuel, k: f.fuel / JET_T } : null, arch: a && w.foe('P' + me.i) ? Math.max(0, a.T - w.time) : 0 }); return on ? 1 : 0;
+    this.ui.powers({ heat: { on, ok, left: on ? HEAT_ON - c : HEAT_ON + HEAT_OFF - c, k: ok ? 1 : on ? 1 - c / HEAT_ON : (c - HEAT_ON) / HEAT_OFF }, hide: { s: h.s, left: Math.max(0, h.T - w.time), hid: me.hid }, jet: f.hasJet ? { on: f.jet, v: f.fuel, k: f.fuel / JET_T } : null, arch: a && w.foe('P' + me.i) ? Math.max(0, a.T - w.time) : 0 }); return on ? 1 : 0;
   }
 
   sendState(dt, me, free) {

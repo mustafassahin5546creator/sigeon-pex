@@ -17,7 +17,7 @@ export const SLIP_G = 5;
 export const MASH_TIME = 5.5;
 // kedi süreleri (saniye)
 export const CLAW_CD = 0.55, SNIPE_CD = 1.25;
-export const HEAT_ON = 5, HEAT_OFF = 10;   // ısı görüşü: 10 sn bekler, 5 sn açık kalır
+export const HEAT_ON = 5, HEAT_OFF = 10;   // ısı görüşü: F ile 5 sn açılır, 10 sn'de dolar
 export const HIDE_ON = 10, HIDE_OFF = 5;   // görünmezlik: 10 sn sürer, bitince 5 sn sonra yine açılır
 export const ARCH_T = 10, JET_T = 20;      // kabarma süresi, jetpack deposu
 

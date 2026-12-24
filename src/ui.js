@@ -23,7 +23,7 @@ const CAUSEC = {
   vet: ['Araba çarptı.', 'Seni arabaya taşıyıp veterinere yetiştirdiler. Gözünü kedi kafesinde açtın.'], home: ['Ev kedisi oldun.', 'İnsana ateş ettin. Gözünü mutfakta, masanın üstünde açtın.'],
 };
 const KEYS = [['Boşluk', 'yüksel, kalk'], ['Ctrl veya C', 'alçal'], ['Fare', 'baktığın yöne uç'], ['W / S', 'hızlan / havada dur'], ['Shift + W', 'son hız'], ['A / D', 'yana kay'], ['Sol tık veya Q', 'sıç'], ['1', 'silahı çek, bırak'], ['Sağ tık / sol tık', 'nişan al / ateş et'], ['R', 'doldur'], ['E', 'çocuktan kurtul'], ['G', 'guruldan'], ['Tab', 'puan tablosu']];
-const KEYSC = [['W A S D', 'yürü'], ['Shift', 'koş'], ['Boşluk', 'zıpla, duvara dayalıyken tırman'], ['C basılı', 'eğil, güvercinlere görünmez ol'], ['Sol tık veya Q', 'tırmala'], ['1 / 2', 'tabanca / sniper'], ['Sağ tık / sol tık', 'nişan, dürbün / ateş et'], ['Tekerlek', 'dürbünde yakınlaş'], ['R', 'doldur'], ['Havada Boşluk', 'jetpack (200 XP, KOZMETİK)'], ['G', 'miyavla'], ['Tab', 'puan tablosu']];
+const KEYSC = [['W A S D', 'yürü'], ['Shift', 'koş'], ['Boşluk', 'zıpla, duvara dayalıyken tırman'], ['F', 'ısı görüşü, 5 saniye'], ['C basılı', 'eğil, güvercinlere görünmez ol'], ['Sol tık veya Q', 'tırmala'], ['1 / 2', 'tabanca / sniper'], ['Sağ tık / sol tık', 'nişan, dürbün / ateş et'], ['Tekerlek', 'dürbünde yakınlaş'], ['R', 'doldur'], ['Havada Boşluk', 'jetpack (200 XP, KOZMETİK)'], ['G', 'miyavla'], ['Tab', 'puan tablosu']];
 const MAG = [0, 8, 5], secs = (v) => Math.ceil(v) + ' sn';
 
 export class UI {
@@ -153,7 +153,7 @@ export class UI {
   powers(p) {
     const e = $('powers'); e.hidden = !p; if (!p) return; const H = p.heat, D = p.hide, J = p.jet;
     const row = (k, on, text, w) => { const r = $('pw-' + k); r.classList.toggle('on', on); const b = r.children[1], u = r.lastElementChild.firstElementChild, W = Math.round(w * 100) + '%'; if (b.textContent !== text) b.textContent = text; if (u.style.width !== W) u.style.width = W; };
-    row('heat', H.on, H.on ? `açık, ${secs(H.left)}` : `${secs(H.left)} sonra`, H.k);
+    row('heat', H.on, H.ok ? 'hazır, F bas' : H.on ? `açık, ${secs(H.left)}` : `${secs(H.left)} sonra`, H.k);
     row('hide', D.s === 1, D.s === 0 ? 'hazır, C bas' : D.s === 1 ? (D.hid ? `görünmezsin, ${secs(D.left)}` : `C bas, ${secs(D.left)} kaldı`) : `${secs(D.left)} sonra`, D.s === 0 ? 1 : D.s === 1 ? D.left / HIDE_ON : 1 - D.left / HIDE_OFF);
     $('pw-jet').hidden = !J; if (J) row('jet', J.on, J.v < 0.05 ? 'yakıt bitti' : `${secs(J.v)} yakıt`, J.k); $('pw-arch').hidden = !p.arch; if (p.arch) row('arch', true, secs(p.arch), p.arch / ARCH_T);
   }

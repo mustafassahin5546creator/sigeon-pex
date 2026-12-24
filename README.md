@@ -28,13 +28,13 @@ Boşluk yüksel, Ctrl (ya da C) alçal, fare baktığın yöne uç, sol tık sı
 | Yetişkini tırmala | 5 | Tırmalanan yeri tutup bağırır, yoluna devam eder |
 | Çocuğu tırmala | 5 | Ağlar, annesi terlikle koşar. Terlik tutarsa kâğıt gibi uçarsın |
 
-- **Isı görüşü** 10 saniyede bir kendiliğinden açılır, 5 saniye sürer: güvercinler ve insanlar duvarın arkasında da görünür.
+- **Isı görüşü** F'ye basınca açılır, 5 saniye sürer, 10 saniyede dolar: güvercinler ve insanlar duvarın arkasında da görünür.
 - **Görünmezlik** C basılıyken: yavaş yürürsün, güvercinler seni görmez. 10 saniye sürer, bitince 5 saniyede dolar. Süreler ekranın altında yazar.
 - **Jetpack** 200 XP'de KOZMETİK → Sırt'ta açılır. 20 saniyelik yakıtı uçmadığın sürece dolar.
 - Kediye tırmık atarsan ikiniz de kabarırsınız. 10 saniye kimse saldırmazsa geçer. Silahla ölen kedinin ruhu göğe çıkar.
 - İnsana ateş edersen mutfak masasında uyanırsın. Araba çarparsa veterinerde.
 
-WASD yürü, Shift koş, Boşluk zıpla (duvara dayalıyken tırman, havada jetpack), C eğil, sol tık ya da Q tırmala, 1 tabanca, 2 sniper, sağ tık nişan ve dürbün, tekerlek yakınlaş, R doldur, G miyavla, Tab puan tablosu.
+WASD yürü, Shift koş, Boşluk zıpla (duvara dayalıyken tırman, havada jetpack), F ısı görüşü, C eğil, sol tık ya da Q tırmala, 1 tabanca, 2 sniper, sağ tık nişan ve dürbün, tekerlek yakınlaş, R doldur, G miyavla, Tab puan tablosu.
 
 ## Liderlik tablosu
 
